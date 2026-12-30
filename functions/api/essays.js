@@ -1,5 +1,10 @@
 import {FEED_URL, normalizeFeed, queryOptions, CATEGORIES, PAGE_SIZE, NEWS_LABELS, selectFeatured} from '../../assets/essays-feed.mjs';
 
+// Retry a failing Blogger request twice before giving up. 4xx responses (other than 429) are not retried.
+const RETRY_DELAYS = [300, 900];
+const STALE_MAX_AGE = 7 * 24 * 60 * 60;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 function upstreamURL(options={},label='',limit=PAGE_SIZE+1) {
   const url=new URL(FEED_URL);
   if(label) url.pathname='/feeds/posts/default/-/'+encodeURIComponent(label);
@@ -9,16 +14,35 @@ function upstreamURL(options={},label='',limit=PAGE_SIZE+1) {
   return url;
 }
 async function retrieve(url) {
-  const response=await fetch(url,{signal:AbortSignal.timeout(8000),headers:{Accept:'application/json'}});
-  if(response.status===404&&new URL(url).pathname.includes('/-/'))return {feed:{entry:[]}};
-  if(!response.ok)throw new Error('Blogger feed unavailable');
-  return response.json();
+  let lastError;
+  for(let attempt=0;attempt<=RETRY_DELAYS.length;attempt++){
+    try{
+      const response=await fetch(url,{signal:AbortSignal.timeout(8000),headers:{Accept:'application/json'}});
+      if(response.status===404&&new URL(url).pathname.includes('/-/'))return {feed:{entry:[]}};
+      if(response.ok)return await response.json();
+      const error=new Error('Blogger feed unavailable');
+      error.status=response.status;
+      if(response.status<500&&response.status!==429){error.fatal=true;}
+      throw error;
+    }catch(error){
+      lastError=error;
+      if(error.fatal)break;
+      if(attempt<RETRY_DELAYS.length)await sleep(RETRY_DELAYS[attempt]);
+    }
+  }
+  throw lastError||new Error('Blogger feed unavailable');
 }
+
 export async function onRequestGet(context) {
   const options=queryOptions(context.request.url);
   const keyURL=new URL('/api/essays',context.request.url);
-  keyURL.search=new URLSearchParams({category:options.category,q:options.q,start:String(options.start)}).toString();
+  const query=new URLSearchParams({category:options.category,q:options.q,start:String(options.start)});
+  keyURL.search=query.toString();
   const key=new Request(keyURL);
+  const staleURL=new URL('/api/essays',context.request.url);
+  query.set('stale','1');
+  staleURL.search=query.toString();
+  const staleKey=new Request(staleURL);
   const cache=globalThis.caches?.default;
   const cached=await cache?.match(key);
   if(cached)return cached;
@@ -42,11 +66,26 @@ export async function onRequestGet(context) {
     const newsUnavailable=newsResults.some(r=>r.status==='rejected');
     if(newsUnavailable){const saved=await getSnapshot();for(const a of saved.news||[])if(!news.some(n=>n.url===a.url))news.push(a);news.sort((a,b)=>Date.parse(b.published)-Date.parse(a.published));news.splice(3);}
     const majorArticles=normalizeFeed({feed:{entry:majorResults.flatMap(r=>r.status==='fulfilled'?(r.value.feed?.entry||[]):[])}});
-    const result=Response.json({articles,news,featured:selectFeatured([...majorArticles,...articles]),total,hasMore:entries.length>PAGE_SIZE,status:'live',newsUnavailable,retrievedAt:new Date().toISOString()},
+    const payload={articles,news,featured:selectFeatured([...majorArticles,...articles]),total,hasMore:entries.length>PAGE_SIZE,status:'live',newsUnavailable,retrievedAt:new Date().toISOString()};
+    const result=Response.json(payload,
       {headers:{'Cache-Control':'public, max-age=900','X-Content-Type-Options':'nosniff'}});
-    if(cache)context.waitUntil(cache.put(key,result.clone()));
+    if(cache){
+      // Keep the last successful response for a week so an outage serves fresh data, not only the static snapshot.
+      const stale=Response.json(payload,{headers:{'Cache-Control':`public, max-age=${STALE_MAX_AGE}`,'X-Content-Type-Options':'nosniff'}});
+      context.waitUntil(Promise.all([cache.put(key,result.clone()),cache.put(staleKey,stale)]).catch(()=>{}));
+    }
     return result;
   } catch {
+    // Fallback 1: last successful live response for this exact query, kept for a week.
+    const staleCached=await cache?.match(staleKey);
+    if(staleCached){
+      try{
+        const stale=await staleCached.json();
+        return Response.json({...stale,status:'unavailable'},
+          {headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+      }catch{}
+    }
+    // Fallback 2: committed metadata snapshot.
     const saved=await getSnapshot();
     const filtered=(saved.articles||[]).filter(a=>(!options.category||a.categories?.includes(options.category))&&(!options.q||(a.title+' '+a.description).toLowerCase().includes(options.q.toLowerCase())));
     return Response.json({...saved,articles:filtered.slice(options.start-1,options.start-1+PAGE_SIZE),featured:selectFeatured(filtered),total:filtered.length,hasMore:filtered.length>=options.start+PAGE_SIZE,status:'unavailable'},

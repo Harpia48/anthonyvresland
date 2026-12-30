@@ -1,6 +1,6 @@
 # Essays & Journal publishing
 
-Publish complete articles on https://fatlots.blogspot.com/. The website displays metadata, images and short descriptions, linking to each original Blogger post.
+Publish complete articles on https://anthonyvresland.blogspot.com/. The website displays metadata, images and short descriptions, linking to each original Blogger post.
 
 ## Editorial categories
 
@@ -24,7 +24,7 @@ Use `Featured` or `Major Essay` for major essays. The newest such essay appears 
 
 Cloudflare Pages Functions serve `/essays` and `/api/essays`. Retrieval occurs server-side, avoiding Blogger browser CORS restrictions. Successful query responses are cached for 15 minutes. Category filters, Blogger search and older/newer pagination request the appropriate upstream feed page, rather than filtering only the first hundred posts. Filters and search work without client JavaScript. Open pages refresh periodically, without replacing a form while it is being used.
 
-If Blogger is unavailable, `data/essays.json` provides a metadata snapshot and a visible notice. A snapshot is not permanent storage for every newly fetched entry; Blogger remains the source of truth. Missing images are omitted. No new paid services, secrets, or application dependencies are required.
+Each request retries the Blogger feed twice on network errors, rate limits and server errors. If Blogger is still unavailable, the last successful live response is served from a seven-day stale cache, then `data/essays.json` provides a metadata snapshot; both show a visible notice. Open pages also retry the API automatically with increasing delays. A snapshot is not permanent storage for every newly fetched entry; Blogger remains the source of truth. Missing images are omitted. No new paid services, secrets, or application dependencies are required.
 
 ## Checks and Cloudflare deployment
 

@@ -1,4 +1,7 @@
-export const FEED_URL = 'https://fatlots.blogspot.com/feeds/posts/default?alt=json&max-results=100&orderby=published';
+export const BLOG_HOST = 'anthonyvresland.blogspot.com';
+export const FEED_URL = `https://${BLOG_HOST}/feeds/posts/default?alt=json&max-results=100&orderby=published`;
+// Previous journal host, kept so older cached entries still validate if Blogger restores it.
+const POST_HOSTS = new Set([BLOG_HOST,'fatlots.blogspot.com']);
 export const PAGE_SIZE = 12;
 export const CATEGORIES = [
   {id:'philosophy',label:'Philosophy & Ancient Wisdom'},
@@ -21,7 +24,7 @@ function safeURL(value, image = false) {
   try {
     const u = new URL(value);
     return u.protocol === 'https:' && !u.username && !u.password &&
-      (image ? ['blogger.googleusercontent.com','1.bp.blogspot.com','2.bp.blogspot.com','3.bp.blogspot.com','4.bp.blogspot.com'].includes(u.hostname) : u.hostname === 'fatlots.blogspot.com') ? u.href : null;
+      (image ? ['blogger.googleusercontent.com','1.bp.blogspot.com','2.bp.blogspot.com','3.bp.blogspot.com','4.bp.blogspot.com'].includes(u.hostname) : POST_HOSTS.has(u.hostname)) ? u.href : null;
   } catch { return null; }
 }
 export function normalizeFeed(data) {

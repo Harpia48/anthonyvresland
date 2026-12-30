@@ -24,7 +24,7 @@ ${header}
 <header class="essays-intro"><p class="essay-eyebrow">Anthony Vresland · Essays &amp; Journal</p><h1>Essays &amp; Reflections</h1><p class="essays-deck">Exploring Ancient Wisdom, Mythology, Philosophy, and the Human Soul.</p><p class="essays-welcome">The ancient world still speaks to the questions we carry. These essays follow its living threads—through Homer’s heroes, Plato’s mysteries, and the rituals of remembrance—to explore what it means to be human.</p></header>
 <p id="feed-status" role="status"></p>
 <div id="essay-articles"><!-- essays:start -->${renderJournal({articles,news:articles.filter(a=>a.isNews).slice(0,3),featured:selectFeatured(articles),total:articles.length,hasMore:false})}<!-- essays:end --></div>
-<p class="journal-source">Published in the <a href="https://fatlots.blogspot.com/">Anthony Vresland journal on Blogger</a>.<br>The complete essays await you there.</p>
+<p class="journal-source">Published in the <a href="https://anthonyvresland.blogspot.com/">Anthony Vresland journal on Blogger</a>.<br>The complete essays await you there.</p>
 <aside class="essays-related" aria-labelledby="further-heading"><div><h2 id="further-heading">Continue the exploration</h2><p>Follow these ideas into the books and the philosophy behind them.</p></div><div class="essays-related-links"><a href="/books">Explore the books</a><a href="/platos-cave">Plato’s Cave</a><a href="/about">About Anthony</a></div></aside>
 </main>
 <footer class="site-footer"><div class="container"><p>Anthony Vresland</p><p>© 2026 Anthony Vresland — All rights reserved</p></div></footer>
