@@ -28,8 +28,12 @@ Each request retries the Blogger feed twice on network errors, rate limits and s
 
 ## Checks and Cloudflare deployment
 
-Run `node --test tools/essays.test.mjs`. `node tools/verify-preservation.mjs` compares the original 81 repository files against the pre-journal commit, allowing navigation and the new sitemap entry only.
+Run `node --test tools/essays.test.mjs`. `node tools/generate-essays.mjs` with no argument refreshes the snapshot from the live feed; pass a saved feed JSON file to use local data. `node tools/verify-preservation.mjs` compares the original 81 repository files against the pre-journal commit, allowing navigation and the new sitemap entry only.
 
-The existing Cloudflare Pages project is `anthonyvresland`, with production branch `main`, repository `Harpia48/anthonyvresland`, repository-root assets, and no build command. Pages compiles the root `functions/` directory automatically. `_routes.json` limits function execution to the new journal and API paths. Do not replace the project or change its custom domains. Native Pages builds and Wrangler deploys support the functions; static drag-and-drop alone does not.
+The existing Cloudflare Pages project is `anthonyvresland`, with production branch `main`, repository `Harpia48/anthonyvresland`, repository-root assets, and build command `node tools/generate-essays.mjs` with output directory `.`. During every deployment the build fetches the live Blogger feed and regenerates `data/essays.json` and `essays.html`. If the feed is unreachable or empty, the build keeps the committed snapshot and still deploys. Pages compiles the root `functions/` directory automatically. `_routes.json` limits function execution to the new journal and API paths. Do not replace the project or change its custom domains. Native Pages builds and Wrangler deploys support the functions; static drag-and-drop alone does not.
+
+## Cloudflare cache rule
+
+The zone has a cache rule that sets `Cache-Control: max-age=14400` on these paths. A narrow cache rule must make Cloudflare respect the origin `Cache-Control` for `/api/essays` and `/essays` only, without changing other pages or global rules. The current Wrangler login can read projects but cannot read or edit zone rules (HTTP 403). Grant a token Zone:Cache Rules:Edit and Zone:Rulesets:Read, then run `node tools/configure-cloudflare-cache.mjs`. The script updates only its own rule and places it before the existing rules.
 
 For Cloudflare runtime QA, run `npx wrangler pages dev . --port 8788 --compatibility-date 2025-09-17` from the checkout. For the lightweight Node preview, run `node tools/preview-essays.mjs`. No framework migration is needed.

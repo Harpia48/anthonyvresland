@@ -1,6 +1,25 @@
 import {readFile,writeFile} from 'node:fs/promises';
-import {normalizeFeed,renderJournal,structuredData,selectFeatured} from '../assets/essays-feed.mjs';
-const articles=normalizeFeed(JSON.parse(await readFile(process.argv[2],'utf8')));
+import {FEED_URL,normalizeFeed,renderJournal,structuredData,selectFeatured} from '../assets/essays-feed.mjs';
+const RETRY_DELAYS=[300,900];
+async function loadFeed(){
+  if(process.argv[2])return JSON.parse(await readFile(process.argv[2],'utf8'));
+  let lastError;
+  for(let attempt=0;attempt<=RETRY_DELAYS.length;attempt++){
+    try{
+      const response=await fetch(FEED_URL,{signal:AbortSignal.timeout(8000),headers:{Accept:'application/json'}});
+      if(!response.ok)throw new Error('Blogger feed HTTP '+response.status);
+      return await response.json();
+    }catch(error){
+      lastError=error;
+      if(attempt<RETRY_DELAYS.length)await new Promise(resolve=>setTimeout(resolve,RETRY_DELAYS[attempt]));
+    }
+  }
+  throw lastError;
+}
+let feed;
+try{feed=await loadFeed();}catch(error){console.warn('Snapshot refresh skipped: '+error.message);process.exit(0);}
+const articles=normalizeFeed(feed);
+if(!articles.length){console.warn('Snapshot refresh skipped: no published entries in the feed');process.exit(0);}
 await writeFile('data/essays.json',JSON.stringify({articles,news:articles.filter(a=>a.isNews).slice(0,3),retrievedAt:new Date().toISOString()},null,2)+'\n');
 const home=await readFile('index.html','utf8');
 const header=home.match(/<header[\s\S]*?<\/header>/)[0].replace(/ class="active"/g,'').replace(/onclick="toggleMenu\(\)"/,'aria-controls="mobileNav"').replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/g,n=>n.replace('<a href="/essays">ESSAYS</a>','<a href="/essays" class="active" aria-current="page">ESSAYS</a>'));
