@@ -14,7 +14,8 @@ function scheduleRetry(){
 }
 async function refresh(){
   try {
-    const response=await fetch('/api/essays'+location.search,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+    // Cache-busting nonce keeps a long edge cache rule from hiding fresh essays; the API still caches for 15 minutes server-side.
+    const response=await fetch('/api/essays'+location.search+(location.search?'&':'?')+'_='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});
     if(!response.ok)throw new Error();
     const data=await response.json();
     if(data.status!=='live'||!Array.isArray(data.articles))throw new Error();
